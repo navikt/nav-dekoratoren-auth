@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { countRequest, type Route } from '../metrics.ts';
+import { countNameFallback, countRequest, type NamedRoute, type Route } from '../metrics.ts';
 import { nameOf } from '../names/names.ts';
 import { recognise } from './identity.ts';
+import { masked } from './masked.ts';
 import type { UserKey } from './userKey.ts';
 
 // Who the request is from, counted. When Texas can't say, the error goes on to app.onError, which answers 500.
@@ -23,6 +24,13 @@ const noStore = createMiddleware(async (c, next) => {
 	c.header('Cache-Control', 'no-store');
 });
 
+// The name when PDL has none: the fødselsnummer masked. nav-dekoratoren-api had all of it in /auth.
+const fallbackName = (route: NamedRoute, ident: string) => {
+	const { name, type } = masked(ident);
+	countNameFallback(route, type);
+	return name;
+};
+
 // Keep the same date-time as nav-dekoratoren-api
 const localDateTime = (epochSeconds: number) => new Date(epochSeconds * 1000).toISOString().slice(0, 19);
 
@@ -37,8 +45,7 @@ export const compat = new Hono()
 
 		return c.json({
 			authenticated: true,
-			// As nav-dekoratoren-api did: the fødselsnummer is the name when PDL has none
-			name: await nameOf(user.ident, user.ident),
+			name: (await nameOf(user.ident)) ?? fallbackName('auth', user.ident),
 			securityLevel: String(user.level),
 			userId: user.ident,
 		});
@@ -78,8 +85,8 @@ export const identity = (userKey: UserKey) =>
 
 			return c.json({
 				authenticated: true,
-				// Never the fødselsnummer, not even as a fallback
-				name: await nameOf(user.ident, ''),
+				// Masked, never all of the fødselsnummer
+				name: (await nameOf(user.ident)) ?? fallbackName('identity', user.ident),
 				securityLevel: String(user.level),
 				userKey: userKey(user.ident),
 			});

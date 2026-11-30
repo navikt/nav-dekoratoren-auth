@@ -172,6 +172,9 @@ importers:
       '@itsy/corgi':
         specifier: 1.4.1
         version: 1.4.1
+      '@navikt/fnrvalidator':
+        specifier: 2.2.1
+        version: 2.2.1
       '@navikt/navno-logger':
         specifier: 1.2.0
         version: 1.2.0(pino-pretty@13.2.0)
@@ -256,6 +259,9 @@ packages:
     peerDependencies:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
+
+  '@navikt/fnrvalidator@2.2.1':
+    resolution: {integrity: sha512-R6x3MBFC0E/B7oTs+P2jAP+ym7+d6cwSpDsLeMja9IwPpJq3HV/OClFBVWm9fJZPmXfumKRMGy6gqsQPj90ftg==, tarball: https://npm.pkg.github.com/download/@navikt/fnrvalidator/2.2.1/37ed0feb23a7525139ad5512684ff6b0977112c6}
 
   '@navikt/navno-logger@1.2.0':
     resolution: {integrity: sha512-zNvqPLiFDoHa9KdIuD+j+CZbVIygu7wdY1LAYzm4NrzXnX+y1cCyCMq9iGIHxBVLs9zhdekIF0g8tgUe9/ibxA==, tarball: https://npm.pkg.github.com/download/@navikt/navno-logger/1.2.0/3a348789120a92561662ce89fec6ccd5ca2592c5}
@@ -1325,6 +1331,8 @@ snapshots:
       '@emnapi/runtime': 2.0.0-beta.2
       '@tybys/wasm-util': 0.10.4
     optional: true
+
+  '@navikt/fnrvalidator@2.2.1': {}
 
   '@navikt/navno-logger@1.2.0(pino-pretty@13.2.0)':
     dependencies:

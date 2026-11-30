@@ -1,16 +1,18 @@
 import { networkError } from '@itsy/corgi/testing';
 import { logger } from '@navikt/navno-logger';
 import { describe, expect, test, vi } from 'vitest';
-import { PATH, startApp } from '#test/app.ts';
+import { PATH, startApp, type TestApp } from '#test/app.ts';
 import { installMockFetch } from '#test/fetch.ts';
 import {
 	activeToken,
 	IDENT,
 	inactiveToken,
+	MASKED_IDENT,
 	NAIS_TOKEN_ENDPOINT,
 	NAIS_TOKEN_INTROSPECTION_ENDPOINT,
 	navn,
 	PDL_GRAPHQL_URL,
+	pdlNoPerson,
 	pdlPerson,
 	texasToken,
 } from '#test/fixtures.ts';
@@ -212,7 +214,7 @@ describe('/auth for a logged-in user', () => {
 		expect(await res.json()).toMatchObject({ authenticated: true, securityLevel });
 	});
 
-	test('has the fødselsnummer as the name when PDL has none, as nav-dekoratoren-api had', async () => {
+	test('has the fødselsnummer masked as the name when PDL has none, where nav-dekoratoren-api had all of it', async () => {
 		texasSays(activeToken());
 		http.post(NAIS_TOKEN_ENDPOINT, { json: texasToken() });
 		http.post(PDL_GRAPHQL_URL, { status: 500 });
@@ -221,7 +223,66 @@ describe('/auth for a logged-in user', () => {
 		const res = await app.loggedIn(AUTH);
 
 		expect(res.status).toBe(200);
-		expect(await res.json()).toEqual({ authenticated: true, name: IDENT, securityLevel: '4', userId: IDENT });
+		expect(await res.json()).toEqual({ authenticated: true, name: MASKED_IDENT, securityLevel: '4', userId: IDENT });
+		expect(await app.metric('nav_dekoratoren_auth_name_fallbacks_total', { route: 'auth', type: 'fnr' })).toBe(1);
+	});
+});
+
+// /auth and /identity both have the fødselsnummer masked as the name when PDL has none
+describe.each([
+	[AUTH, 'auth'],
+	[IDENTITY, 'identity'],
+])('%s when PDL has no name', (path, route) => {
+	const fallbacks = (app: TestApp, type: string) =>
+		app.metric('nav_dekoratoren_auth_name_fallbacks_total', { route, type });
+
+	// All valid, for someone born 31 December 2039, so nobody has them
+	test.each([
+		['fnr', '31123990008', '311239 *****'],
+		['dnr', '71123990018', '711239 *****'],
+		['hnr', '31523990007', '315239 *****'],
+		['tnr', '31923990073', '319239 *****'],
+		['dnr-and-hnr', '71523990009', '715239 *****'],
+		['dnr-and-tnr', '71923990067', '719239 *****'],
+	])('masks the last five digits of a valid %s, and counts it', async (type, pid, name) => {
+		texasSays(activeToken({ pid }));
+		http.post(NAIS_TOKEN_ENDPOINT, { json: texasToken() });
+		http.post(PDL_GRAPHQL_URL, { json: pdlNoPerson() });
+		const app = await startApp();
+
+		const res = await app.loggedIn(path);
+
+		expect(await res.json()).toMatchObject({ name });
+		expect(await fallbacks(app, type)).toBe(1);
+		expect(await fallbacks(app, 'invalid')).toBe(0);
+	});
+
+	test.each([
+		['a wrong checksum', '31123990009'],
+		['no date', '10000000001'],
+		['ten digits', '3112399000'],
+		['not digits', 'not-a-number'],
+	])('has an empty name, and nothing of the number, for one with %s', async (_, pid) => {
+		texasSays(activeToken({ pid }));
+		http.post(NAIS_TOKEN_ENDPOINT, { json: texasToken() });
+		http.post(PDL_GRAPHQL_URL, { json: pdlNoPerson() });
+		const app = await startApp();
+
+		const res = await app.loggedIn(path);
+
+		expect(await res.json()).toMatchObject({ name: '' });
+		expect(await fallbacks(app, 'invalid')).toBe(1);
+	});
+
+	test('counts no fallback once PDL has the name', async () => {
+		texasSays(activeToken());
+		http.post(NAIS_TOKEN_ENDPOINT, { json: texasToken() });
+		http.post(PDL_GRAPHQL_URL, { json: pdlPerson() });
+		const app = await startApp();
+
+		expect(await (await app.loggedIn(path)).json()).toMatchObject({ name: 'Kari Hansen' });
+
+		expect(await fallbacks(app, 'fnr')).toBe(0);
 	});
 });
 
@@ -285,7 +346,7 @@ describe('/identity for a logged-in user', () => {
 		expect(res.headers.get('content-type')).toBe('application/json');
 		// The key is userKey.test.ts's, for the fødselsnummer and the secret in test/fixtures.ts
 		expect(await res.text()).toBe(
-			'{"authenticated":true,"name":"Kari Marie Hansen","securityLevel":"4","userKey":"pvfCn3ybGT9VMf5w3CqfDm"}'
+			'{"authenticated":true,"name":"Kari Marie Hansen","securityLevel":"4","userKey":"jJ912UMy0tefDq-NNxSgdn"}'
 		);
 		expect(
 			await app.metric('nav_dekoratoren_auth_requests_total', { route: 'identity', outcome: 'authenticated' })
@@ -330,7 +391,7 @@ describe('/identity for a logged-in user', () => {
 		expect(await res.json()).toMatchObject({ authenticated: true, securityLevel });
 	});
 
-	test('is logged in without a name when PDL has none, and never with the fødselsnummer as the name', async () => {
+	test('has the fødselsnummer masked as the name when PDL has none, never all of it', async () => {
 		texasSays(activeToken());
 		http.post(NAIS_TOKEN_ENDPOINT, { json: texasToken() });
 		http.post(PDL_GRAPHQL_URL, { status: 500 });
@@ -338,24 +399,30 @@ describe('/identity for a logged-in user', () => {
 
 		const res = await app.loggedIn(IDENTITY);
 
-		expect(await res.json()).toEqual({
+		const text = await res.text();
+		expect(JSON.parse(text)).toEqual({
 			authenticated: true,
-			name: '',
+			name: MASKED_IDENT,
 			securityLevel: '4',
-			userKey: 'pvfCn3ybGT9VMf5w3CqfDm',
+			userKey: 'jJ912UMy0tefDq-NNxSgdn',
 		});
+		expect(text).not.toContain(IDENT);
 	});
 
-	test('does not get the fødselsnummer /auth fell back to', async () => {
+	test('asks PDL again after /auth fell back, and counts each fallback under its own route', async () => {
 		texasSays(activeToken());
 		http.post(NAIS_TOKEN_ENDPOINT, { json: texasToken() });
 		http.post(PDL_GRAPHQL_URL, { status: 500 });
 		const app = await startApp();
 
-		expect(await (await app.loggedIn(AUTH)).json()).toMatchObject({ name: IDENT });
-		const res = await app.loggedIn(IDENTITY);
+		expect(await (await app.loggedIn(AUTH)).json()).toMatchObject({ name: MASKED_IDENT });
+		expect(await (await app.loggedIn(IDENTITY)).json()).toMatchObject({ name: MASKED_IDENT });
 
-		expect(await res.json()).toMatchObject({ name: '' });
+		expect(http.callsTo(PDL_GRAPHQL_URL)).toHaveLength(2);
+		const fallbacks = (route: string) =>
+			app.metric('nav_dekoratoren_auth_name_fallbacks_total', { route, type: 'fnr' });
+		expect(await fallbacks('auth')).toBe(1);
+		expect(await fallbacks('identity')).toBe(1);
 	});
 
 	test('has the name /auth asked PDL for, without asking again', async () => {

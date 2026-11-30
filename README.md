@@ -49,14 +49,36 @@ The names are kept in memory in each pod, in an [lru-cache](https://github.com/i
   (`NAME_CACHE_MAX_ENTRIES`, measured at about 21 MB). When it is full, the name that was used longest ago goes.
 - When several requests for the same user arrive at once, they wait for one and the same lookup.
 - A lookup gets 2 seconds, including the token for PDL and a second try if there is one.
-- When PDL has no name to give (an error, a timeout or an unknown person), `/auth` has the fødselsnummer as the name,
-  as nav-dekoratoren-api had, and `/identity` an empty name. Unlike nav-dekoratoren-api, nothing is cached.
+- When PDL has no name to give (an error, a timeout or an unknown person), `/auth` and `/identity` have the
+  fødselsnummer masked as the name. See [The fallback name](#the-fallback-name). Unlike nav-dekoratoren-api,
+  nothing is cached.
   The next request asks PDL again. During a PDL outage that means one call to PDL for every request from a logged-in
   user whose name the pod doesn't have.
 - Nothing blocks: a slow PDL holds up those who are waiting for PDL, and nobody else. A cache hit waits for nothing.
 
 A new pod starts with an empty cache and asks PDL for everyone it sees. The cache isn't shared between the pods, so
 more pods mean more calls to PDL. `nav_dekoratoren_auth_names_total` shows the split.
+
+### The fallback name
+
+nav-dekoratoren-api showed the full fødselsnummer for the user's name when PDL responded without a name.
+
+`/auth` and `/identity` keep the first six digits as
+they are written and masks the last five, which are what make the number unique (`server/identity/masked.ts`). The kind
+of number is handled by [@navikt/fnrvalidator](https://github.com/navikt/fnrvalidator):
+
+| Kind                         | What it is                                                        | Name           |
+| ---------------------------- | ----------------------------------------------------------------- | -------------- |
+| `fnr`                        | Fødselsnummer: the date of birth, DDMMYY, and five digits         | `311239 *****` |
+| `dnr`                        | D-nummer: 4 added to the first digit                              | `711239 *****` |
+| `hnr`                        | H-nummer: 4 added to the third. Nav's synthetic users (Dolly) too | `315239 *****` |
+| `tnr`                        | Test Norge's synthetic number: 8 added to the third. Only in dev  | `319239 *****` |
+| `dnr-and-hnr`, `dnr-and-tnr` | Synthetic D-numbers (Dolly, Test Norge). Only in dev              | `715239 *****` |
+| `invalid`                    | Wrong checksum, no date, not eleven digits                        | `""`           |
+
+The date isn't worked back out of a D-, H- or test number: the digits as written are what the user knows as theirs.
+A number fnrvalidator doesn't accept isn't shown at all, not even in part. `/identity` never has all of the number.
+`nav_dekoratoren_auth_name_fallbacks_total` counts the fallbacks by route and kind.
 
 ## Development
 
@@ -94,7 +116,8 @@ Locally the token is the user: a token of eleven digits is a logged-in user with
 curl -H 'Authorization: Bearer 10000000001' localhost:3004/navno/nav-dekoratoren-auth/auth
 ```
 
-PDL knows everyone as Kari Hansen, except those whose fødselsnummer starts with 9.
+PDL knows everyone as Kari Hansen, except those whose fødselsnummer starts with 9. No valid fødselsnummer starts with
+9, so their name is empty, not masked.
 
 ## Environment variables
 
@@ -120,6 +143,7 @@ it gets traffic.
 | -------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------- |
 | `nav_dekoratoren_auth_requests_total`                    | counter   | `route` = auth/summary/identity, `outcome` = authenticated/anonymous/invalid_token/unusable_token/error |
 | `nav_dekoratoren_auth_names_total`                       | counter   | `source` = cached/shared/found/missing/failed                                                           |
+| `nav_dekoratoren_auth_name_fallbacks_total`              | counter   | `route` = auth/identity, `type` = fnr/dnr/hnr/tnr/dnr-and-hnr/dnr-and-tnr/invalid                       |
 | `nav_dekoratoren_auth_name_cache_entries`                | gauge     | – (names that haven't expired, and lookups in progress; expired names are cleared out at each scrape)   |
 | `nav_dekoratoren_auth_name_cache_evictions_total`        | counter   | – (names that had to go before their time; more than a few means the cache is too small)                |
 | `nav_dekoratoren_auth_upstream_requests_total`           | counter   | `upstream` = texas_introspect/texas_token/pdl, `status` = 2xx/4xx/5xx/…, timeout, network_error         |
