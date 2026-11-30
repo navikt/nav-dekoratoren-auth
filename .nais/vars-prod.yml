@@ -9,4 +9,4 @@ wonderwallCpu: 40m
 replicas:
   min: 2
   max: 8
-  cpuThresholdPercentage: 60
+  cpuThresholdPercentage: 100

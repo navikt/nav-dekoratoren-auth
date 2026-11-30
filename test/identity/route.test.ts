@@ -22,8 +22,8 @@ const SUMMARY = `${PATH}/summary`;
 const IDENTITY = `${PATH}/identity`;
 const LOGGED_OUT = { authenticated: false };
 
-// The label each endpoint is counted under
-const endpoints: Record<string, string> = { [AUTH]: 'auth', [SUMMARY]: 'summary', [IDENTITY]: 'identity' };
+// The route label each path is counted under
+const routes: Record<string, string> = { [AUTH]: 'auth', [SUMMARY]: 'summary', [IDENTITY]: 'identity' };
 
 // Texas' answer about the token on the request
 const texasSays = (answer: object) => http.post(NAIS_TOKEN_INTROSPECTION_ENDPOINT, { json: answer });
@@ -37,7 +37,7 @@ const pdlKnows = (...names: ReturnType<typeof navn>[]) => {
 const askedOfTexas = () => http.callsTo(NAIS_TOKEN_INTROSPECTION_ENDPOINT).map((call) => call.json());
 
 describe.each([AUTH, SUMMARY, IDENTITY])('%s, whoever asks', (path) => {
-	const endpoint = endpoints[path] ?? '';
+	const route = routes[path] ?? '';
 
 	test('without a token nobody is logged in, and Texas is not asked', async () => {
 		const app = await startApp();
@@ -48,7 +48,7 @@ describe.each([AUTH, SUMMARY, IDENTITY])('%s, whoever asks', (path) => {
 		expect(res.headers.get('content-type')).toBe('application/json');
 		expect(await res.json()).toEqual(LOGGED_OUT);
 		expect(http.calls).toEqual([]);
-		expect(await app.metric('nav_dekoratoren_auth_requests_total', { endpoint, outcome: 'anonymous' })).toBe(1);
+		expect(await app.metric('nav_dekoratoren_auth_requests_total', { route, outcome: 'anonymous' })).toBe(1);
 	});
 
 	test.each([
@@ -95,7 +95,7 @@ describe.each([AUTH, SUMMARY, IDENTITY])('%s, whoever asks', (path) => {
 		// An expired token is nothing to warn about
 		expect(warn).not.toHaveBeenCalled();
 		expect(http.callsTo(PDL_GRAPHQL_URL)).toEqual([]);
-		expect(await app.metric('nav_dekoratoren_auth_requests_total', { endpoint, outcome: 'invalid_token' })).toBe(1);
+		expect(await app.metric('nav_dekoratoren_auth_requests_total', { route, outcome: 'invalid_token' })).toBe(1);
 	});
 
 	// ID-porten doesn't issue these. nav-dekoratoren-api answered them with an empty 404 from /auth and a 500 from /summary.
@@ -119,7 +119,7 @@ describe.each([AUTH, SUMMARY, IDENTITY])('%s, whoever asks', (path) => {
 			logged
 		);
 		expect(http.callsTo(PDL_GRAPHQL_URL)).toEqual([]);
-		expect(await app.metric('nav_dekoratoren_auth_requests_total', { endpoint, outcome: 'unusable_token' })).toBe(1);
+		expect(await app.metric('nav_dekoratoren_auth_requests_total', { route, outcome: 'unusable_token' })).toBe(1);
 	});
 
 	// "Nobody is logged in" would send a logged-in user to the front page of an app that redirects on that
@@ -143,7 +143,7 @@ describe.each([AUTH, SUMMARY, IDENTITY])('%s, whoever asks', (path) => {
 		expect(error).toHaveBeenCalledExactlyOnceWith('Token introspection failed', { method: 'GET', path }, logged);
 		// What Texas was asked about is never in the log
 		expect(JSON.stringify(error.mock.calls)).not.toContain('the-token');
-		expect(await app.metric('nav_dekoratoren_auth_requests_total', { endpoint, outcome: 'error' })).toBe(1);
+		expect(await app.metric('nav_dekoratoren_auth_requests_total', { route, outcome: 'error' })).toBe(1);
 	});
 
 	test('tells caches to keep nothing', async () => {
@@ -192,9 +192,9 @@ describe('/auth for a logged-in user', () => {
 		expect(await res.text()).toBe(
 			`{"authenticated":true,"name":"Kari Marie Hansen","securityLevel":"4","userId":"${IDENT}"}`
 		);
-		expect(
-			await app.metric('nav_dekoratoren_auth_requests_total', { endpoint: 'auth', outcome: 'authenticated' })
-		).toBe(1);
+		expect(await app.metric('nav_dekoratoren_auth_requests_total', { route: 'auth', outcome: 'authenticated' })).toBe(
+			1
+		);
 	});
 
 	test.each([
@@ -237,7 +237,7 @@ describe('/summary for a logged-in user', () => {
 			'{"authenticated":true,"authLevel":4,"oidc":{"authLevel":4,"issueTime":"2024-01-02T10:15:30","expiryTime":"2099-01-01T00:00:00"}}'
 		);
 		expect(
-			await app.metric('nav_dekoratoren_auth_requests_total', { endpoint: 'summary', outcome: 'authenticated' })
+			await app.metric('nav_dekoratoren_auth_requests_total', { route: 'summary', outcome: 'authenticated' })
 		).toBe(1);
 	});
 
@@ -288,7 +288,7 @@ describe('/identity for a logged-in user', () => {
 			'{"authenticated":true,"name":"Kari Marie Hansen","securityLevel":"4","userKey":"pvfCn3ybGT9VMf5w3CqfDm"}'
 		);
 		expect(
-			await app.metric('nav_dekoratoren_auth_requests_total', { endpoint: 'identity', outcome: 'authenticated' })
+			await app.metric('nav_dekoratoren_auth_requests_total', { route: 'identity', outcome: 'authenticated' })
 		).toBe(1);
 	});
 

@@ -116,17 +116,20 @@ it gets traffic.
 
 `server/metrics.ts`, on `/internal/metrics`. Never a fødselsnummer or anything else about the user as a label.
 
-| Metric                                                   | Type      | Labels                                                                                                     |
-| -------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
-| `nav_dekoratoren_auth_requests_total`                    | counter   | `endpoint` = auth/summary/identity, `outcome` = authenticated/anonymous/invalid_token/unusable_token/error |
-| `nav_dekoratoren_auth_names_total`                       | counter   | `source` = cached/shared/found/missing/failed                                                              |
-| `nav_dekoratoren_auth_name_cache_entries`                | gauge     | –                                                                                                          |
-| `nav_dekoratoren_auth_name_cache_evictions_total`        | counter   | – (names that had to go before their time; more than a few means the cache is too small)                   |
-| `nav_dekoratoren_auth_upstream_requests_total`           | counter   | `upstream` = texas_introspect/texas_token/pdl, `status` = 2xx/4xx/5xx/…, timeout, network_error            |
-| `nav_dekoratoren_auth_upstream_request_duration_seconds` | histogram | `upstream`                                                                                                 |
-| `nav_dekoratoren_auth_pdl_errors_total`                  | counter   | `code` = PDL's GraphQL error code, or other                                                                |
+| Metric                                                   | Type      | Labels                                                                                                  |
+| -------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------- |
+| `nav_dekoratoren_auth_requests_total`                    | counter   | `route` = auth/summary/identity, `outcome` = authenticated/anonymous/invalid_token/unusable_token/error |
+| `nav_dekoratoren_auth_names_total`                       | counter   | `source` = cached/shared/found/missing/failed                                                           |
+| `nav_dekoratoren_auth_name_cache_entries`                | gauge     | – (names that haven't expired, and lookups in progress; expired names are cleared out at each scrape)   |
+| `nav_dekoratoren_auth_name_cache_evictions_total`        | counter   | – (names that had to go before their time; more than a few means the cache is too small)                |
+| `nav_dekoratoren_auth_upstream_requests_total`           | counter   | `upstream` = texas_introspect/texas_token/pdl, `status` = 2xx/4xx/5xx/…, timeout, network_error         |
+| `nav_dekoratoren_auth_upstream_request_duration_seconds` | histogram | `upstream`                                                                                              |
+| `nav_dekoratoren_auth_pdl_errors_total`                  | counter   | `code` = PDL's GraphQL error code, or other                                                             |
 
 The share of cache hits is `cached / (cached + shared + found + missing + failed)`.
+
+The label is `route`, not `endpoint`: the scrape sets `endpoint` to the name of the port (`http`), and would rename the
+app's own to `exported_endpoint`.
 
 The alerts are in `.nais/alerts.yml` and are only deployed to prod.
 

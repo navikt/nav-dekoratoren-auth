@@ -2,8 +2,8 @@ import { Counter, Gauge, Registry } from '@prometheus-io/client';
 
 export const metricsRegistry = new Registry();
 
-export const endpoints = ['auth', 'summary', 'identity'] as const;
-export type Endpoint = (typeof endpoints)[number];
+export const routes = ['auth', 'summary', 'identity'] as const;
+export type Route = (typeof routes)[number];
 
 // What a request turned out to be
 // authenticated  - a token Texas vouches for, with a fødselsnummer and a level we know
@@ -16,20 +16,21 @@ export type Outcome = (typeof outcomes)[number];
 
 const requestsCounter = new Counter({
 	name: 'nav_dekoratoren_auth_requests_total',
-	help: 'Requests answered, by endpoint and by what the request turned out to be',
-	labelNames: ['endpoint', 'outcome'] as const,
+	help: 'Requests answered, by route and by what the request turned out to be',
+	// Not `endpoint`: the scrape sets that label to the port's name, and renames the app's own to exported_endpoint
+	labelNames: ['route', 'outcome'] as const,
 	registers: [metricsRegistry],
 });
 
 // Initialize all label combinations to 0, so rate()/increase() work from the first scrape
-for (const endpoint of endpoints) {
+for (const route of routes) {
 	for (const outcome of outcomes) {
-		requestsCounter.inc({ endpoint, outcome }, 0);
+		requestsCounter.inc({ route, outcome }, 0);
 	}
 }
 
-export const countRequest = (endpoint: Endpoint, outcome: Outcome) => {
-	requestsCounter.inc({ endpoint, outcome });
+export const countRequest = (route: Route, outcome: Outcome) => {
+	requestsCounter.inc({ route, outcome });
 };
 
 // Where a logged-in user's name came from
@@ -56,11 +57,16 @@ export const countName = (source: NameSource) => {
 	namesCounter.inc({ source });
 };
 
-const nameCacheEntriesGauge = new Gauge({
-	name: 'nav_dekoratoren_auth_name_cache_entries',
-	help: 'Names this pod keeps, counting the ones that have expired and not yet made room for a new one, and the lookups in progress',
-	registers: [metricsRegistry],
-});
+// Counted when the metrics are read. server/names/names.ts, which has the cache, says how.
+export const observeNameCacheEntries = (count: () => number) =>
+	new Gauge({
+		name: 'nav_dekoratoren_auth_name_cache_entries',
+		help: "Names this pod keeps that haven't expired, and the lookups in progress, as of the scrape",
+		registers: [metricsRegistry],
+		collect() {
+			this.set(count());
+		},
+	});
 
 const nameCacheEvictionsCounter = new Counter({
 	name: 'nav_dekoratoren_auth_name_cache_evictions_total',
@@ -69,10 +75,6 @@ const nameCacheEvictionsCounter = new Counter({
 });
 
 nameCacheEvictionsCounter.inc(0);
-
-export const recordNameCacheEntries = (entries: number) => {
-	nameCacheEntriesGauge.set(entries);
-};
 
 export const countNameCacheEviction = () => {
 	nameCacheEvictionsCounter.inc();
