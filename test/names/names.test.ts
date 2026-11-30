@@ -159,8 +159,26 @@ describe('the name of a logged-in user', () => {
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		await nameOf(app, '10000000003');
 
-		// One of the first two went, and wasn't counted
+		// One of the first two went, and wasn't counted. The other expired too, so only the new one is kept.
+		expect(await app.metric('nav_dekoratoren_auth_name_cache_entries')).toBe(1);
+		expect(await app.metric('nav_dekoratoren_auth_name_cache_evictions_total')).toBe(0);
+	});
+
+	test('is not counted as kept once it has expired, even when nobody has asked for it since', async () => {
+		vi.stubEnv('NAME_CACHE_TTL_SECONDS', '60');
+		everyTokenIsItsOwner();
+		http.post(PDL_GRAPHQL_URL, { json: pdlPerson() });
+		const app = await startApp();
+		await nameOf(app, '10000000001');
+		await nameOf(app, '10000000002');
 		expect(await app.metric('nav_dekoratoren_auth_name_cache_entries')).toBe(2);
+
+		// Well past the minute, as in the tests above
+		vi.useFakeTimers({ toFake: ['performance'] });
+		vi.advanceTimersByTime(60 * 60 * 1000);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+
+		expect(await app.metric('nav_dekoratoren_auth_name_cache_entries')).toBe(0);
 		expect(await app.metric('nav_dekoratoren_auth_name_cache_evictions_total')).toBe(0);
 	});
 });

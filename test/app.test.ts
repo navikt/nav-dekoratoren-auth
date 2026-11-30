@@ -108,7 +108,7 @@ describe('the Nais routes', () => {
 		expect(res.status).toBe(200);
 		expect(res.headers.get('content-type')).toContain('text/plain');
 		const text = await res.text();
-		expect(text).toContain('nav_dekoratoren_auth_requests_total{endpoint="auth",outcome="authenticated"} 0');
+		expect(text).toContain('nav_dekoratoren_auth_requests_total{route="auth",outcome="authenticated"} 0');
 		expect(text).toContain('nav_dekoratoren_auth_names_total{source="failed"} 0');
 		expect(text).toContain('nav_dekoratoren_auth_name_cache_evictions_total 0');
 		expect(text).toContain('nav_dekoratoren_auth_pdl_errors_total{code="other"} 0');

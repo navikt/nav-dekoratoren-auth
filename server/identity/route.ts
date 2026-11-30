@@ -1,18 +1,18 @@
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { countRequest, type Endpoint } from '../metrics.ts';
+import { countRequest, type Route } from '../metrics.ts';
 import { nameOf } from '../names/names.ts';
 import { recognise } from './identity.ts';
 import type { UserKey } from './userKey.ts';
 
 // Who the request is from, counted. When Texas can't say, the error goes on to app.onError, which answers 500.
-const recogniseFor = async (endpoint: Endpoint, authorization: string | undefined) => {
+const recogniseFor = async (route: Route, authorization: string | undefined) => {
 	try {
 		const recognised = await recognise(authorization);
-		countRequest(endpoint, recognised.outcome);
+		countRequest(route, recognised.outcome);
 		return recognised;
 	} catch (e) {
-		countRequest(endpoint, 'error');
+		countRequest(route, 'error');
 		throw e;
 	}
 };
