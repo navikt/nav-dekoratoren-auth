@@ -76,7 +76,7 @@ spec:
   {{/with}}
   resources:
     limits:
-      memory: 512Mi
+      memory: 192Mi
     requests:
       cpu: {{cpu}}
-      memory: 160Mi
+      memory: 128Mi
