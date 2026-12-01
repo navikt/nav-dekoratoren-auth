@@ -8,8 +8,10 @@ export const PDL_TOKEN_TARGET = 'api://test-fss.pdl.pdl-api/.default';
 // What the user keys in /identity are made with. Not a secret: it is only ever used here and in `pnpm dev`.
 export const USER_KEY_SECRET = 'a-test-secret-of-at-least-32-characters';
 
-// A fødselsnummer no person has
-export const IDENT = '10000000001';
+// A fødselsnummer no person has: it is valid, for someone born 31 December 2039
+export const IDENT = '31123990008';
+// IDENT as /auth has it for a name when PDL has none
+export const MASKED_IDENT = '311239 *****';
 
 // Texas
 
@@ -22,7 +24,7 @@ export const activeToken = (overrides: Record<string, unknown> = {}) => ({
 	active: true,
 	iss: 'https://test.idporten.no',
 	aud: 'nav.no',
-	sub: 'sub-10000000001',
+	sub: `sub-${IDENT}`,
 	pid: IDENT,
 	acr: 'idporten-loa-high',
 	amr: ['BankID'],

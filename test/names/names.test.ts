@@ -3,6 +3,8 @@ import { PATH, startApp, type TestApp } from '#test/app.ts';
 import { installMockFetch } from '#test/fetch.ts';
 import {
 	activeToken,
+	IDENT,
+	MASKED_IDENT,
 	NAIS_TOKEN_ENDPOINT,
 	NAIS_TOKEN_INTROSPECTION_ENDPOINT,
 	navn,
@@ -183,38 +185,42 @@ describe('the name of a logged-in user', () => {
 	});
 });
 
-// As nav-dekoratoren-api, /auth answers with the fødselsnummer as the name. Unlike it, that isn't kept for half an hour.
+// /auth answers with the masked fødselsnummer as the name (nav-dekoratoren-api had all of it). Unlike nav-dekoratoren-api,
+// that isn't kept for half an hour.
 describe('when PDL has no name to give', () => {
 	test.each([
 		['fails', { status: 500 }, 'failed'],
 		['does not know the user', { json: pdlNoPerson() }, 'missing'],
-	] as const)('and %s, the name is the fødselsnummer and PDL is asked again next time', async (_, reply, source) => {
-		everyTokenIsItsOwner();
-		http.post(PDL_GRAPHQL_URL, [reply, reply, { json: pdlPerson(navn('Kari', null, 'Hansen')) }]);
-		const app = await startApp();
+	] as const)(
+		'and %s, the name is the masked fødselsnummer and PDL is asked again next time',
+		async (_, reply, source) => {
+			everyTokenIsItsOwner();
+			http.post(PDL_GRAPHQL_URL, [reply, reply, { json: pdlPerson(navn('Kari', null, 'Hansen')) }]);
+			const app = await startApp();
 
-		expect(await nameOf(app, '10000000001')).toBe('10000000001');
-		expect(await nameOf(app, '10000000001')).toBe('10000000001');
-		expect(await nameOf(app, '10000000001')).toBe('Kari Hansen');
-		expect(await nameOf(app, '10000000001')).toBe('Kari Hansen');
+			expect(await nameOf(app, IDENT)).toBe(MASKED_IDENT);
+			expect(await nameOf(app, IDENT)).toBe(MASKED_IDENT);
+			expect(await nameOf(app, IDENT)).toBe('Kari Hansen');
+			expect(await nameOf(app, IDENT)).toBe('Kari Hansen');
 
-		expect(askedOfPdl()).toEqual(['10000000001', '10000000001', '10000000001']);
-		expect(await names(app, source)).toBe(2);
-		expect(await names(app, 'found')).toBe(1);
-		expect(await names(app, 'cached')).toBe(1);
-	});
+			expect(askedOfPdl()).toEqual([IDENT, IDENT, IDENT]);
+			expect(await names(app, source)).toBe(2);
+			expect(await names(app, 'found')).toBe(1);
+			expect(await names(app, 'cached')).toBe(1);
+		}
+	);
 
 	test('requests that arrive together share the failure, and nothing is kept', async () => {
 		everyTokenIsItsOwner();
 		http.post(PDL_GRAPHQL_URL, [{ status: 500, delay: 50 }, { json: pdlPerson(navn('Kari', null, 'Hansen')) }]);
 		const app = await startApp();
 
-		const together = await Promise.all(Array.from({ length: 3 }, () => nameOf(app, '10000000001')));
-		const after = await nameOf(app, '10000000001');
+		const together = await Promise.all(Array.from({ length: 3 }, () => nameOf(app, IDENT)));
+		const after = await nameOf(app, IDENT);
 
-		expect(together).toEqual(['10000000001', '10000000001', '10000000001']);
+		expect(together).toEqual([MASKED_IDENT, MASKED_IDENT, MASKED_IDENT]);
 		expect(after).toBe('Kari Hansen');
-		expect(askedOfPdl()).toEqual(['10000000001', '10000000001']);
+		expect(askedOfPdl()).toEqual([IDENT, IDENT]);
 	});
 
 	test('one user without a name does not hold up another', async () => {
@@ -223,16 +229,16 @@ describe('when PDL has no name to give', () => {
 		vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout(ms === 2000 ? 100 : ms));
 		everyTokenIsItsOwner();
 		http.post(PDL_GRAPHQL_URL, (call) =>
-			call.json<{ variables: { ident: string } }>().variables.ident === '10000000001'
+			call.json<{ variables: { ident: string } }>().variables.ident === IDENT
 				? { hang: true }
 				: { json: pdlPerson(navn('Ola', null, 'Olsen')) }
 		);
 		const app = await startApp();
 
-		const stuck = nameOf(app, '10000000001');
+		const stuck = nameOf(app, IDENT);
 		expect(await nameOf(app, '10000000002')).toBe('Ola Olsen');
 
 		// The stuck one is given up on after the lookup's deadline
-		expect(await stuck).toBe('10000000001');
+		expect(await stuck).toBe(MASKED_IDENT);
 	});
 });

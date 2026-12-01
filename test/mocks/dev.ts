@@ -7,6 +7,8 @@
  *
  * A token of eleven digits is a user with that fødselsnummer, logged in at level 4. Any other token is one Texas
  * doesn't vouch for. PDL knows everyone as Kari Hansen, except those whose id starts with 9, whom it doesn't know.
+ * When PDL has no name, /auth and /identity have the fødselsnummer masked as the name (311239 *****), or an empty
+ * name when it isn't a valid one, as 10000000001 isn't and no number starting with 9 is.
  * MOCKS=false turns this off; the server then needs a real Texas and PDL, which it only has in the cluster.
  */
 

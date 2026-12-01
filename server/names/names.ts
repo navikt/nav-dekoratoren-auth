@@ -31,11 +31,11 @@ observeNameCacheEntries(() => {
 });
 
 /**
- * The name of the person with the fødselsnummer `ident`, or `fallback` when PDL has no name to give (an error, a
- * timeout or an unknown person). The fallback is never cached: the next request asks PDL again. A name PDL has with
- * every part missing is found, and empty, not the fallback.
+ * The name of the person with the fødselsnummer `ident`, or undefined when PDL has no name to give (an error, a
+ * timeout or an unknown person). That is never cached: the next request asks PDL again. A name PDL has with every
+ * part missing is found, and empty, not undefined.
  */
-export const nameOf = async (ident: string, fallback: string): Promise<string> => {
+export const nameOf = async (ident: string): Promise<string | undefined> => {
 	const status: LRUCache.Status<string, string> = {};
 	const name = await names.fetch(ident, { status });
 
@@ -45,5 +45,5 @@ export const nameOf = async (ident: string, fallback: string): Promise<string> =
 		countName('shared');
 	}
 
-	return name ?? fallback;
+	return name;
 };

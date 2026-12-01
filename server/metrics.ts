@@ -57,6 +57,38 @@ export const countName = (source: NameSource) => {
 	namesCounter.inc({ source });
 };
 
+// What kind of number was masked as the name, when PDL had none. The kinds are @navikt/fnrvalidator's.
+// fnr         - fødselsnummer
+// dnr         - D-nummer
+// hnr         - H-nummer, which ID-porten doesn't issue. Nav's synthetic test users (Dolly) look like one too
+// tnr         - Test Norge's synthetic number, only in dev
+// dnr-and-hnr - a synthetic D-nummer (Dolly), only in dev
+// dnr-and-tnr - a synthetic D-nummer (Test Norge), only in dev
+// invalid     - not a number fnrvalidator accepts, so the name is empty
+export const identTypes = ['fnr', 'dnr', 'hnr', 'tnr', 'dnr-and-hnr', 'dnr-and-tnr', 'invalid'] as const;
+export type IdentType = (typeof identTypes)[number];
+
+// The routes with a name in them. /summary has none.
+const namedRoutes = ['auth', 'identity'] as const satisfies readonly Route[];
+export type NamedRoute = (typeof namedRoutes)[number];
+
+const nameFallbacksCounter = new Counter({
+	name: 'nav_dekoratoren_auth_name_fallbacks_total',
+	help: 'Names answered with the masked fødselsnummer because PDL had none, by route and by the kind of number. invalid is answered with an empty name',
+	labelNames: ['route', 'type'] as const,
+	registers: [metricsRegistry],
+});
+
+for (const route of namedRoutes) {
+	for (const type of identTypes) {
+		nameFallbacksCounter.inc({ route, type }, 0);
+	}
+}
+
+export const countNameFallback = (route: NamedRoute, type: IdentType) => {
+	nameFallbacksCounter.inc({ route, type });
+};
+
 // Counted when the metrics are read. server/names/names.ts, which has the cache, says how.
 export const observeNameCacheEntries = (count: () => number) =>
 	new Gauge({
